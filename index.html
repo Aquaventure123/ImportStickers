@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bluewave Dynamic Sticker Generator</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/gh/evidenceprime/html-docx-js@master/dist/html-docx.js"></script>
+    <style>
+        /* Zoho Books Corporate Styling Overrides */
+        body { background-color: #f4f7f9; font-family: 'Segoe UI', Roboto, sans-serif; }
+        .zoho-card { background: #ffffff; border: 1px solid #e2e8f0; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05); }
+        .zoho-btn { background-color: #0068ff; color: white; transition: background 0.2s; }
+        .zoho-btn:hover { background-color: #0052cc; }
+        
+        /* EXACT STICKER STRUCTURE MATCHING USER'S IMAGE */
+        #sticker-container {
+            width: 700px;
+            background: #ffffff;
+            border: 2px solid #111111;
+            padding: 0;
+            box-sizing: border-box;
+            color: #000000;
+            margin: 0 auto; /* स्क्रीन पर सेंटर में रखने के लिए */
+        }
+           /* ---- इसके ठीक नीचे यह नया ब्लॉक भी पेस्ट कर दें ---- */
+@media print {
+    body, html {
+        margin: 0 !important;
+        padding: 0 !important;
+        width: 700px !important;
+    }
+    #main-application {
+        display: block !important;
+    }
+}
+        .sticker-table {
+        width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed; /* ये टेबल को अपनी चौड़ाई से बाहर भागने से रोकेगा */
+    box-sizing: border-box;
+}
+        /* पुराने .sticker-table td को हटाकर इसे पेस्ट करें */
+.sticker-table td {
+    border: 1.5px solid #111111;
+    padding: 8px 12px;
+    vertical-align: middle;
+    word-wrap: break-word; /* लंबा टेक्स्ट होने पर भी बॉर्डर बाहर नहीं जाएगी */
+    box-sizing: border-box;
+}
+        .bg-gray-input { background-color: #fafafa; border: 1px solid #d1d5db; }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <script>
+        const API_KEY = "AIzaSyCbYDheKugbJT9ZgoPdmdgioym1psP0OJU"; // अपनी Google API Key यहाँ डालें
+        const SPREADSHEET_ID = "1Z1_uNzdzwKTZnj-v7mdOyA0hCK7fqKnsfXYoiaeRjZc";       // अपनी Google Sheet ID यहाँ डालें
+    </script>
+
+    <div id="login-section" class="max-w-md mx-auto mt-20 zoho-card rounded-lg p-8">
+        <div class="text-center mb-6">
+            <h2 class="text-2xl font-bold text-slate-800">Bluewave Systems Login</h2>
+            <p class="text-sm text-slate-500">Sticker Portal Verification</p>
+        </div>
+        <div class="space-y-4">
+            <div>
+                <label class="block text-sm font-medium text-slate-700">Username</label>
+                <input type="text" id="username" class="w-full mt-1 p-2 border border-slate-300 rounded focus:outline-none focus:border-blue-500">
+            </div>
+            <div>
+                <label class="block text-sm font-medium text-slate-700">Password</label>
+                <input type="password" id="password" class="w-full mt-1 p-2 border border-slate-300 rounded focus:outline-none focus:border-blue-500">
+            </div>
+            <button onclick="handleLogin()" class="w-full zoho-btn py-2 rounded font-semibold cursor-pointer">Login</button>
+            <p id="login-error" class="text-red-500 text-sm text-center hidden">Invalid Username or Password!</p>
+        </div>
+    </div>
+
+    <div id="main-application" class="max-w-7xl mx-auto hidden grid grid-cols-1 lg:grid-cols-12 gap-8">
+        
+        <div class="lg:col-span-5 space-y-6">
+            <div class="zoho-card p-6 rounded-lg">
+                <h3 class="text-lg font-semibold text-slate-700 mb-3">Fetch Sticker Data</h3>
+                <div class="flex gap-2">
+                    <input type="text" id="search-item-code" placeholder="Enter Item Code (e.g., PB300)" class="flex-1 p-2 border border-slate-300 rounded focus:outline-none">
+                    <button onclick="fetchStickerData()" class="zoho-btn px-4 py-2 rounded font-medium cursor-pointer">Fetch</button>
+                </div>
+                <p id="search-status" class="text-sm mt-2 text-slate-500"></p>
+            </div>
+
+            <div class="zoho-card p-6 rounded-lg space-y-4">
+                <h3 class="text-lg font-semibold text-slate-700 border-b pb-2">Modify Fields & Live Preview</h3>
+                
+                <div>
+                    <label class="block text-xs font-bold uppercase text-slate-500">Regions Header</label>
+                    <input type="text" id="input-regions" oninput="updateLiveSticker()" class="w-full mt-1 p-2 bg-gray-input rounded text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold uppercase text-slate-500">Product Description</label>
+                    <textarea id="input-desc" oninput="updateLiveSticker()" class="w-full mt-1 p-2 bg-gray-input rounded text-sm h-16"></textarea>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label class="block text-xs font-bold uppercase text-slate-500">Date of Manufacture</label>
+                        <input type="text" id="input-dom" oninput="updateLiveSticker()" class="w-full mt-1 p-2 bg-gray-input rounded text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold uppercase text-slate-500">Quantity</label>
+                        <input type="text" id="input-qty" oninput="updateLiveSticker()" class="w-full mt-1 p-2 bg-gray-input rounded text-sm">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold uppercase text-slate-500">M.R.P. Details</label>
+                    <input type="text" id="input-mrp" oninput="updateLiveSticker()" class="w-full mt-1 p-2 bg-gray-input rounded text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold uppercase text-slate-500">Importer Name</label>
+                    <input type="text" id="input-importer-name" oninput="updateLiveSticker()" class="w-full mt-1 p-2 bg-gray-input rounded text-sm font-semibold">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold uppercase text-slate-500">Importer Address</label>
+                    <input type="text" id="input-importer-addr" oninput="updateLiveSticker()" class="w-full mt-1 p-2 bg-gray-input rounded text-sm">
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label class="block text-xs font-bold uppercase text-slate-500">Email ID</label>
+                        <input type="text" id="input-email" oninput="updateLiveSticker()" class="w-full mt-1 p-2 bg-gray-input rounded text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold uppercase text-slate-500">For Service</label>
+                        <input type="text" id="input-service" oninput="updateLiveSticker()" class="w-full mt-1 p-2 bg-gray-input rounded text-sm">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold uppercase text-slate-500">Country of Origin</label>
+                    <input type="text" id="input-origin" oninput="updateLiveSticker()" class="w-full mt-1 p-2 bg-gray-input rounded text-sm">
+                </div>
+            </div>
+        </div>
+
+        <div class="lg:col-span-7 flex flex-col items-center">
+            <div class="zoho-card p-4 rounded-lg w-full mb-4 flex justify-between items-center bg-slate-50">
+                <span class="text-sm font-semibold text-slate-600">Sticker Output Preview</span>
+                <span class="text-xs text-amber-600 font-medium px-2 py-1 bg-amber-100 rounded">Default Size: Verified</span>
+            </div>
+
+            <div class="overflow-auto max-w-full p-4 border border-dashed border-slate-300 rounded bg-white shadow-inner mb-6">
+                <div id="sticker-container">
+                    <table class="sticker-table">
+                        <tr>
+                            <td colspan="2" style="text-align: center; padding: 15px 10px;">
+                                <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;">
+                                    <img src="https://res.cloudinary.com/dmghrv6zq/image/upload/v1780077769/logo2_hcymzk.png" alt="Bluewave Logo" style="max-height: 100px; object-fit: contain;">
+                                    <div id="st-regions" style="color:#0f3460; font-weight: bold; letter-spacing: 1px;"> </div>
+                                </div>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td style="width: 30%; font-weight: bold;">Product Description</td>
+                            <td id="st-desc" style="width: 70%;">Select Item Code First</td>
+                        </tr>
+                        <tr>
+                            <td style="font-weight: bold;">Date of Manufacture</td>
+                            <td id="st-dom"  style="width: 70%;">Filled By Supplier</td>
+                        </tr>
+                        <tr>
+                            <td style="font-weight: bold;">Item Code</td>
+                            <td id="st-item-no" style="font-size: 22px; font-weight: bold; letter-spacing: 0.5px;">-</td>
+                        </tr>
+                        <tr>
+                            <td style="font-weight: bold;">Quantity</td>
+                            <td id="st-qty"   style="width: 70%;">Filled By Supplier</td>
+                        </tr>
+                        <tr>
+                            <td style="font-weight: bold;">M.R.P.</td>
+                            <td id="st-mrp">-</td>
+                        </tr>
+                        <tr>
+                            <td style="font-weight: bold;">Importer</td>
+                            <td>
+                                <div id="st-importer-name" style="font-weight: bold;">-</div>
+                                <div id="st-importer-addr" style="font-size: 13px; margin-top: 2px; color: #333;">-</div>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td style="font-weight: bold;">Email I.D.</td>
+                            <td id="st-email">-</td>
+                        </tr>
+                        <tr>
+                            <td style="font-weight: bold;">FOR SERVICE</td>
+                            <td id="st-service" style="font-family: monospace; font-weight: bold;">-</td>
+                        </tr>
+                        <tr>
+                            <td colspan="2" id="st-origin" style="text-align: center; font-size: 13px; font-weight: bold; padding: 6px;">-</td>
+                        </tr>
+                    </table>
+                </div>
+            </div>
+
+            <div class="zoho-card p-6 rounded-lg w-full">
+                <h4 class="text-sm font-bold uppercase text-slate-500 mb-3">Select Download Format Option</h4>
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+                    <button onclick="downloadFormat('pdf')" class="p-3 bg-rose-50 text-rose-700 hover:bg-rose-100 rounded text-center font-medium border border-rose-200 cursor-pointer transition">
+                         PDF Document
+                    </button>
+                    <button onclick="downloadFormat('png')" class="p-3 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded text-center font-medium border border-emerald-200 cursor-pointer transition">
+                         PNG Image
+                    </button>
+                    <button onclick="downloadFormat('jpg')" class="p-3 bg-sky-50 text-sky-700 hover:bg-sky-100 rounded text-center font-medium border border-sky-200 cursor-pointer transition">
+                         JPG Image
+                    </button>
+                    <button onclick="downloadFormat('word')" class="p-3 bg-blue-50 text-blue-700 hover:bg-blue-100 rounded text-center font-medium border border-blue-200 cursor-pointer transition">
+                         Word Document (.doc)
+                    </button>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        // Global variables holding sheet caches
+        let userDatabase = [];
+        let itemDatabase = [];
+        let currentActiveItemStyles = {};
+
+        // INITIALIZATION ON RUNTIME LOAD
+        window.addEventListener('DOMContentLoaded', () => {
+            loadDatabaseFromGoogleSheets();
+        });
+
+        // ASYNC SHEET INGESTION VIA GOOGLE SHEETS v4 REST ENDPOINTS
+        async function loadDatabaseFromGoogleSheets() {
+            try {
+                // Fetch Users Tab (Tab 2) - Reading Columns A to B
+                const userUrl = `https://sheets.googleapis.com/v4/spreadsheets/${SPREADSHEET_ID}/values/Users!A2:B100?key=${API_KEY}`;
+                const userRes = await fetch(userUrl);
+                const userData = await userRes.json();
+                
+                if(userData.values) {
+                    userDatabase = userData.values.map(row => ({
+                        username: row[0] ? row[0].trim() : "",
+                        password: row[1] ? row[1].trim() : ""
+                    }));
+                }
+
+                // Fetch Sticker Data Tab (Tab 1) - Reading Columns A to X
+                const dataUrl = `https://sheets.googleapis.com/v4/spreadsheets/${SPREADSHEET_ID}/values/Sticker_Data!A2:X500?key=${API_KEY}`;
+                const dataRes = await fetch(dataUrl);
+                const dataValues = await dataRes.json();
+
+                if(dataValues.values) {
+                    itemDatabase = dataValues.values.map(row => ({
+                        itemNo: row[0] || "",
+                        regions: row[1] || "",
+                        prodDesc: row[2] || "",
+                        dom: row[3] || "",
+                        qty: row[4] || "",
+                        mrp: row[5] || "",
+                        importerName: row[6] || "",
+                        importerAddr: row[7] || "",
+                        emailId: row[8] || "",
+                        forService: row[9] || "",
+                        origin: row[10] || "",
+                        // Custom Font Sizing and Styling Layout Controls 
+                        styles: {
+                            regionsSize: row[11] || "18",
+                            regionsBold: row[12] === "TRUE",
+                            descSize: row[13] || "14",
+                            descBold: row[14] === "TRUE",
+                            domSize: row[15] || "12",
+                            domBold: row[16] === "TRUE",
+                            itemNoSize: row[17] || "22",
+                            itemNoBold: row[18] === "TRUE",
+                            qtySize: row[19] || "14",
+                            qtyBold: row[20] === "TRUE",
+                            mrpSize: row[21] || "13",
+                            mrpBold: row[22] === "TRUE",
+                            globalFont: row[23] || "'Segoe UI', sans-serif"
+                        }
+                    }));
+                }
+                console.log("Database initialized successfully from Google Sheets.");
+            } catch (error) {
+                console.error("Critical Failure accessing Google Sheets REST API Layer: ", error);
+            }
+        }
+
+        // AUTHENTICATION ENGINE
+        function handleLogin() {
+            const userInp = document.getElementById('username').value.trim();
+            const passInp = document.getElementById('password').value.trim();
+            
+            const match = userDatabase.find(u => u.username === userInp && u.password === passInp);
+            
+            if(match) {
+                document.getElementById('login-section').classList.add('hidden');
+                document.getElementById('main-application').classList.remove('hidden');
+            } else {
+                const err = document.getElementById('login-error');
+                err.classList.remove('hidden');
+            }
+        }
+
+        // DATA RETRIEVAL ENGINE FOR ITEMS
+        function fetchStickerData() {
+            // यह इनपुट कोड के एक्स्ट्रा स्पेस हटाकर उसे हमेशा UPPERCASE (बड़े अक्षरों) में कन्वर्ट कर देगा
+const searchKey = document.getElementById('search-item-code').value.trim().toUpperCase();
+            const statusEl = document.getElementById('search-status');
+            
+            if(!searchKey) {
+                statusEl.innerText = "Please input a valid item code.";
+                statusEl.style.color = "orange";
+                return;
+            }
+
+            // Search directly in downloaded in-memory cache for ultra-fast performance
+            // यह गूगल शीट/डेटाबेस और इनपुट दोनों को String और Uppercase बनाकर 100% सही मैच करेगा
+const product = itemDatabase.find(item => item && item.itemNo && item.itemNo.toString().trim().toUpperCase() === searchKey);
+
+            if(product) {
+                statusEl.innerText = "Item Code successfully found and mapped!";
+                statusEl.style.color = "green";
+
+                // Populate left hand input controls for editing
+                document.getElementById('input-regions').value = product.regions;
+                document.getElementById('input-desc').value = product.prodDesc;
+                document.getElementById('input-dom').value = product.dom;
+                document.getElementById('input-qty').value = product.qty;
+                document.getElementById('input-mrp').value = product.mrp;
+                document.getElementById('input-importer-name').value = product.importerName;
+                document.getElementById('input-importer-addr').value = product.importerAddr;
+                document.getElementById('input-email').value = product.emailId;
+                document.getElementById('input-service').value = product.forService;
+                document.getElementById('input-origin').value = product.origin;
+
+                // Capture current item font layout configurations
+                currentActiveItemStyles = product.styles;
+
+                // Sync current values down to sticker template container
+                document.getElementById('st-item-no').innerText = product.itemNo;
+                updateLiveSticker();
+            } else {
+                statusEl.innerText = "Item code profile matching index not discovered inside Database.";
+                statusEl.style.color = "red";
+            }
+        }
+
+        // LIVE COMPILER AND RENDERING MATRIX FOR LIVE STICKER VIEW
+        function updateLiveSticker() {
+            const container = document.getElementById('sticker-container');
+            
+            // Map text values seamlessly
+            const rVal = document.getElementById('st-regions').innerText = document.getElementById('input-regions').value;
+            document.getElementById('st-desc').innerText = document.getElementById('input-desc').value;
+            document.getElementById('st-dom').innerText = document.getElementById('input-dom').value;
+            document.getElementById('st-qty').innerText = document.getElementById('input-qty').value;
+            document.getElementById('st-mrp').innerText = document.getElementById('input-mrp').value;
+            document.getElementById('st-importer-name').innerText = document.getElementById('input-importer-name').value;
+            document.getElementById('st-importer-addr').innerText = document.getElementById('input-importer-addr').value;
+            document.getElementById('st-email').innerText = document.getElementById('input-email').value;
+            document.getElementById('st-service').innerText = document.getElementById('input-service').value;
+            document.getElementById('st-origin').innerText = document.getElementById('input-origin').value;
+
+            // Apply fonts custom structural properties fetched dynamically from backend architecture columns
+            if(currentActiveItemStyles && currentActiveItemStyles.globalFont) {
+                container.style.fontFamily = currentActiveItemStyles.globalFont;
+                
+                // Element Selection Arrays
+                const elRegions = document.getElementById('st-regions');
+                const elDesc = document.getElementById('st-desc');
+                const elDom = document.getElementById('st-dom');
+                const elItemNo = document.getElementById('st-item-no');
+                const elQty = document.getElementById('st-qty');
+                const elMrp = document.getElementById('st-mrp');
+
+                // Dynamic Size Injections
+                elRegions.style.fontSize = currentActiveItemStyles.regionsSize + "px";
+                elDesc.style.fontSize = currentActiveItemStyles.descSize + "px";
+                elDom.style.fontSize = currentActiveItemStyles.domSize + "px";
+                elItemNo.style.fontSize = currentActiveItemStyles.itemNoSize + "px";
+                elQty.style.fontSize = currentActiveItemStyles.qtySize + "px";
+                elMrp.style.fontSize = currentActiveItemStyles.mrpSize + "px";
+
+                // Dynamic Font Weights Control Matrix Injections
+                elRegions.style.fontWeight = currentActiveItemStyles.regionsBold ? "bold" : "normal";
+                elDesc.style.fontWeight = currentActiveItemStyles.descBold ? "bold" : "normal";
+                elDom.style.fontWeight = currentActiveItemStyles.domBold ? "bold" : "normal";
+                elItemNo.style.fontWeight = currentActiveItemStyles.itemNoBold ? "bold" : "normal";
+                elQty.style.fontWeight = currentActiveItemStyles.qtyBold ? "bold" : "normal";
+                elMrp.style.fontWeight = currentActiveItemStyles.mrpBold ? "bold" : "normal";
+            }
+        }
+
+        // UNIVERSAL EXPORT PIPELINE CODE FOR FILE DOWNLOADS
+// इस पूरे function downloadFormat को पुराने वाले से बदल दें
+function downloadFormat(type) {
+    const targetElement = document.getElementById('sticker-container');
+    const itemCode = document.getElementById('st-item-no').innerText || "Sticker";
+    const filename = `Sticker_${itemCode}`;
+
+    if(itemCode === "-") {
+        alert("Please fetch product records first before initializing data generation cycles.");
+        return;
+    }
+
+    // ==========================================
+    // 1. PERFECT BOUNDARY PDF ENGINE (NO CUTTING)
+    // ==========================================
+if (type === 'pdf') {
+
+    // Clone the target element
+    const clone = targetElement.cloneNode(true);
+
+    // Create wrapper with safe white margin
+    const wrapper = document.createElement('div');
+
+    wrapper.style.position = 'fixed';
+    wrapper.style.top = '-9999px';
+    wrapper.style.left = '0';
+    wrapper.style.display = 'inline-block';
+    wrapper.style.background = '#ffffff';
+    wrapper.style.padding = '25px';
+    wrapper.style.boxSizing = 'border-box';
+    wrapper.style.overflow = 'visible';
+
+    wrapper.appendChild(clone);
+    document.body.appendChild(wrapper);
+
+    // Wait for render
+    setTimeout(() => {
+
+        // Get actual rendered size
+        const actualWidth = wrapper.scrollWidth;
+        const actualHeight = wrapper.scrollHeight;
+
+        html2canvas(wrapper, {
+            useCORS: true,
+            allowTaint: true,
+            backgroundColor: '#ffffff',
+            scale: 4, // Ultra HD
+            scrollX: 0,
+            scrollY: 0,
+            width: actualWidth,
+            height: actualHeight,
+            windowWidth: actualWidth,
+            windowHeight: actualHeight
+        })
+        .then((canvas) => {
+
+            const imgData = canvas.toDataURL('image/jpeg', 1.0);
+
+            // Convert px → mm
+            const pdfWidth = actualWidth * 0.264583;
+            const pdfHeight = actualHeight * 0.264583;
+
+            const { jsPDF } = window.jspdf;
+
+            const pdf = new jsPDF({
+                orientation: pdfWidth > pdfHeight ? 'landscape' : 'portrait',
+                unit: 'mm',
+                format: [pdfWidth, pdfHeight]
+            });
+
+            pdf.addImage(
+                imgData,
+                'JPEG',
+                0,
+                0,
+                pdfWidth,
+                pdfHeight,
+                undefined,
+                'FAST'
+            );
+
+            pdf.save(`${filename}.pdf`);
+
+            document.body.removeChild(wrapper);
+        })
+        .catch((err) => {
+            console.error('PDF Generation Error:', err);
+
+            if (document.body.contains(wrapper)) {
+                document.body.removeChild(wrapper);
+            }
+        });
+
+    }, 300);
+}
+    
+    // ==========================================
+    // 2. PNG IMAGE GENERATOR
+    // ==========================================
+    else if(type === 'png') {
+        html2canvas(targetElement, { useCORS: true, scale: 3, scrollY: 0, scrollX: 0, windowWidth: 720 }).then(canvas => {
+            const link = document.createElement('a');
+            link.download = `${filename}.png`;
+            link.href = canvas.toDataURL('image/png');
+            link.click();
+        });
+    }
+
+    // ==========================================
+    // 3. JPG IMAGE GENERATOR 
+    // ==========================================
+    else if(type === 'jpg') {
+        html2canvas(targetElement, { useCORS: true, scale: 3, scrollY: 0, scrollX: 0, windowWidth: 720 }).then(canvas => {
+            const link = document.createElement('a');
+            link.download = `${filename}.jpg`;
+            link.href = canvas.toDataURL('image/jpeg', 0.95);
+            link.click();
+        });
+    }
+
+else if(type === 'word') {
+    // 1. ठीक PDF की तरह स्टिकर का एक डीप क्लोन बनाएं
+    const clone = targetElement.cloneNode(true);
+
+    // 2. ठीक PDF की तरह एक हिडन रैपर (कंटेनर) तैयार करें
+    const wrapper = document.createElement('div');
+    wrapper.style.position = 'fixed';
+    wrapper.style.top = '-9999px';
+    wrapper.style.left = '0';
+    wrapper.style.display = 'inline-block';
+    wrapper.style.background = '#ffffff';
+    wrapper.style.padding = '25px';         // सुरक्षित व्हाइट मार्जिन
+    wrapper.style.boxSizing = 'border-box';
+    wrapper.style.overflow = 'visible';
+
+    wrapper.appendChild(clone);
+    document.body.appendChild(wrapper);
+
+    // 3. रेंडर होने का इंतज़ार करें (ठीक 300ms जैसे PDF में है)
+    setTimeout(() => {
+
+        // आपके PDF लॉजिक की तरह लाइव रेंडर साइज (चौड़ाई और लंबाई) निकालना
+        const actualWidth = wrapper.scrollWidth;
+        const actualHeight = wrapper.scrollHeight;
+
+        // html2canvas से Ultra HD स्क्रीनशॉट खींचना
+        html2canvas(wrapper, {
+            useCORS: true,
+            allowTaint: true,
+            backgroundColor: '#ffffff',
+            scale: 4, // Ultra HD (जैसा आपने PDF में रखा है)
+            scrollX: 0,
+            scrollY: 0,
+            width: actualWidth,
+            height: actualHeight,
+            windowWidth: actualWidth,
+            windowHeight: actualHeight
+        })
+        .then((canvas) => {
+            // इमेज डेटा जनरेट करना
+            const imgBase64 = canvas.toDataURL('image/jpeg', 1.0);
+
+            // 4. वर्ड फ़ाइल के लिए MSO XML लेआउट बनाना
+            // यहाँ हम पेज को 'landscape' मोड में लॉक कर रहे हैं ताकि दाईं तरफ से कुछ न कटे
+            const wordHtmlContent = `
+                <html xmlns:o='urn:schemas-microsoft-com:office:office' 
+                      xmlns:w='urn:schemas-microsoft-com:office:word' 
+                      xmlns='http://www.w3.org/TR/REC-html40'>
+                <head>
+                    <title>Sticker Word Export</title>
+                    <style>
+                        /* पेज को Landscape मोड और मार्जिन को न्यूनतम सेट करना */
+                        @page {
+                            size: A4 landscape;
+                            margin: 0.2in;
+                        
+                        }
+                        body { 
+                            margin: 0; 
+                            padding: 0; 
+                            background-color: #ffffff;
+                        }
+                        /* इमेज को वर्ड के प्रिंट एरिया के अंदर पूरी तरह फिट रखना */
+                        .word-sticker-img { 
+                            width: 100%;
+                            height: auto;
+                            max-width: 100%;
+                            display: block;
+                        }
+                    </style>
+                </head>
+                <body>
+                     <img width="${actualWidth}" height="${actualHeight}" src="${imgBase64}" style="display:block;" />
+                </body>
+                </html>
+            `;
+
+            // 5. ब्लॉब बनाकर .doc फाइल डाउनलोड ट्रिगर करना
+            const blob = new Blob(['\ufeff' + wordHtmlContent], {
+                type: 'application/msword'
+            });
+            
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `${filename}.doc`;
+            
+            document.body.appendChild(link);
+            link.click();
+            
+            // काम पूरा होने के बाद क्लीनअप (हटाना)
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+            document.body.removeChild(wrapper);
+        })
+        .catch((err) => {
+            console.error('Word Generation Error:', err);
+            if (document.body.contains(wrapper)) {
+                document.body.removeChild(wrapper);
+            }
+        });
+
+    }, 300); // 300ms टाइमर लॉक किया गया
+}
+}
+    </script>
+</body>
+</html>
